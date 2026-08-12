@@ -63,6 +63,16 @@ document.addEventListener('DOMContentLoaded', function() {
         <span class="text-muted">Transactions</span>
         <div class="text-primary-lg" id="transaction-count">{{ transaction_count }}</div>
     </div>
+    {% if summary %}
+    <div class="card">
+        <span class="text-muted">Current Balance</span>
+        <div class="text-primary-lg">₹ {{ "%.0f"|format(user.current_balance or 0) }}</div>
+    </div>
+    <div class="card">
+        <span class="text-muted">Monthly Savings</span>
+        <div class="text-primary-lg">₹ {{ "%.0f"|format(summary.monthly_savings) }}</div>
+    </div>
+    {% endif %}
     <div class="card">
         <span class="text-muted">Status</span>
         <div>
@@ -169,6 +179,21 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
         </div>
 
+        {% if forecast and forecast.available %}
+        <div class="card">
+            <h3>Forecast</h3>
+            <p>Projected expenses next month: ₹ {{ forecast.projected_expenses }}</p>
+            <p>Projected savings: ₹ {{ forecast.projected_savings }}</p>
+        </div>
+        {% endif %}
+        {% if goals %}
+        <div class="card">
+            <h3>Savings Goals</h3>
+            {% for goal in goals %}
+            <p><strong>{{ goal.name }}</strong>: ₹ {{ goal.current_amount }} / ₹ {{ goal.target_amount }} ({{ goal.progress_percent }}%)</p>
+            {% endfor %}
+        </div>
+        {% endif %}
         {% if finance_score %}
         <div class="card">
             <div class="action-row">
@@ -301,6 +326,39 @@ document.addEventListener('DOMContentLoaded', function() {
     <strong>Add more data:</strong> Add at least 2 transactions to train ML models for insights.
 </div>
 {% endif %}
+
+<!-- Bank Integration Section -->
+<div class="card mt-3" id="plaid-section">
+    <div class="action-row">
+        <h2 class="mb-0">🏦 Bank Integration</h2>
+        <div class="flex-wrap">
+            <button type="button" class="btn" id="btn-connect-bank">Connect Bank</button>
+            <button type="button" class="btn btn-secondary" id="btn-refresh-bank" style="display:none;">Refresh</button>
+        </div>
+    </div>
+    <p class="text-muted mb-3">Securely connect a sandbox bank account to import account balances and transactions.</p>
+    <div id="plaid-status"></div>
+    <div id="plaid-accounts" style="display:none;">
+        <div id="plaid-balance-card" class="card mb-2" style="display:none;">
+            <span class="text-muted">Total Current Balance</span>
+            <div class="text-primary-lg" id="plaid-total-balance">—</div>
+        </div>
+        <div id="plaid-accounts-list"></div>
+    </div>
+</div>
+
+<!-- AI Financial Assistant Section -->
+<div class="card mt-3" id="ai-section">
+    <div class="action-row">
+        <h2 class="mb-0">🤖 IntelliBank AI</h2>
+        <span class="text-muted">Ask questions about your spending, budget, savings, and financial health.</span>
+    </div>
+    <div id="ai-chat-messages" style="max-height:360px; overflow-y:auto; margin-bottom:var(--space-2); padding:var(--space-2); border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-page);"></div>
+    <div style="display:flex; gap:var(--space-2);">
+        <input type="text" id="ai-input" placeholder="Ask IntelliBank AI..." style="flex:1;" />
+        <button type="button" class="btn" id="btn-ai-send">Send</button>
+    </div>
+</div>
 {% endblock %}
 
 {% block app_nav %}
@@ -313,6 +371,14 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endblock %}
 
 {% block extra_js %}
+<script>
+window.__EMAILJS_CONFIG__ = {
+  publicKey: {{ (config.EMAILJS_PUBLIC_KEY or '')|tojson }},
+  serviceId: {{ (config.EMAILJS_SERVICE_ID or '')|tojson }},
+  templateId: {{ (config.EMAILJS_TEMPLATE_ID or '')|tojson }}
+};
+</script>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="{{ url_for('static', filename='js/financial-charts.js') }}"></script>
@@ -363,6 +429,201 @@ document.addEventListener('DOMContentLoaded', function() {
         window.__DASHBOARD_CHART_DATA__ = {{ chart_data|tojson }};
         window.IntelliBankFinancialInsights.init({{ user_id|tojson }});
     }
+
+    // ===== PLAID BANK INTEGRATION =====
+    (function() {
+        var statusEl = document.getElementById('plaid-status');
+        var accountsEl = document.getElementById('plaid-accounts');
+        var accountsListEl = document.getElementById('plaid-accounts-list');
+        var balanceCardEl = document.getElementById('plaid-balance-card');
+        var totalBalanceEl = document.getElementById('plaid-total-balance');
+        var connectBtn = document.getElementById('btn-connect-bank');
+        var refreshBtn = document.getElementById('btn-refresh-bank');
+
+        function setStatus(msg, type) {
+            statusEl.innerHTML = '<div class="alert alert-' + (type||'info') + ' mb-2">' + msg + '</div>';
+        }
+        function clearStatus() { statusEl.innerHTML = ''; }
+
+        function formatCurrency(val) {
+            if (val == null) return '—';
+            return '₹ ' + Number(val).toLocaleString('en-IN', {maximumFractionDigits: 0});
+        }
+
+        function loadAccounts() {
+            clearStatus();
+            setStatus('Loading bank accounts...', 'info');
+            Promise.all([
+                fetch('/api/plaid/accounts').then(function(r){return r.json();}),
+                fetch('/api/plaid/balances').then(function(r){return r.json();})
+            ]).then(function(results) {
+                clearStatus();
+                var acctData = results[0];
+                var balData = results[1];
+                if (!acctData.ok && acctData.error) { setStatus(acctData.error, 'warning'); return; }
+                var accounts = acctData.accounts || [];
+                if (!accounts.length) {
+                    accountsEl.style.display = 'none';
+                    return;
+                }
+                accountsEl.style.display = 'block';
+                refreshBtn.style.display = '';
+                if (balData.ok && balData.current_balance != null) {
+                    balanceCardEl.style.display = '';
+                    totalBalanceEl.textContent = formatCurrency(balData.current_balance);
+                }
+                var html = '<table><thead><tr><th>Account</th><th>Type</th><th>Current</th><th>Available</th></tr></thead><tbody>';
+                accounts.forEach(function(a) {
+                    html += '<tr><td>' + (a.name||'—') + '</td><td>' + (a.type||'—') + '</td><td>' + formatCurrency(a.current_balance) + '</td><td>' + formatCurrency(a.available_balance) + '</td></tr>';
+                });
+                html += '</tbody></table>';
+                accountsListEl.innerHTML = html;
+            }).catch(function() {
+                clearStatus();
+                setStatus('Unable to connect to the banking service. Please try again.', 'error');
+            });
+        }
+
+        connectBtn.addEventListener('click', function() {
+            setStatus('Preparing secure bank connection...', 'info');
+            connectBtn.disabled = true;
+            fetch('/api/plaid/link-token', { method: 'POST' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    connectBtn.disabled = false;
+                    if (!data.ok) {
+                        if (data.error && data.error.indexOf('not configured') !== -1) {
+                            setStatus('Plaid Sandbox is not configured. Please configure the required Plaid environment variables in your local <code>.env</code> file.', 'warning');
+                        } else {
+                            setStatus(data.error || 'Failed to create link token.', 'error');
+                        }
+                        return;
+                    }
+                    clearStatus();
+                    if (typeof Plaid === 'undefined') {
+                        setStatus('Plaid Link SDK failed to load. Check your internet connection.', 'error');
+                        return;
+                    }
+                    var handler = Plaid.create({
+                        token: data.link_token,
+                        onSuccess: function(public_token, metadata) {
+                            setStatus('Connecting bank account...', 'info');
+                            fetch('/api/plaid/exchange', {
+                                method: 'POST',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({ public_token: public_token })
+                            }).then(function(r){return r.json();}).then(function(exData) {
+                                if (exData.ok) {
+                                    clearStatus();
+                                    if (MiniApp.showToast) MiniApp.showToast('Bank connected successfully!', 'success');
+                                    // Sync transactions
+                                    fetch('/api/plaid/sync', { method: 'POST' }).then(function(r){return r.json();}).then(function(syncData) {
+                                        if (syncData.ok && syncData.inserted > 0) {
+                                            MiniApp.showToast(syncData.inserted + ' transactions imported.', 'success');
+                                        }
+                                    }).catch(function(){});
+                                    loadAccounts();
+                                } else {
+                                    setStatus(exData.error || 'Failed to exchange token.', 'error');
+                                }
+                            }).catch(function() {
+                                setStatus('Unable to connect to the banking service. Please try again.', 'error');
+                            });
+                        },
+                        onExit: function(err) {
+                            if (err) {
+                                setStatus('Bank connection encountered an error. Please try again.', 'warning');
+                            } else {
+                                setStatus('Bank connection was cancelled.', 'info');
+                                setTimeout(clearStatus, 3000);
+                            }
+                        }
+                    });
+                    handler.open();
+                }).catch(function() {
+                    connectBtn.disabled = false;
+                    setStatus('Unable to connect to the banking service. Please try again.', 'error');
+                });
+        });
+
+        refreshBtn.addEventListener('click', function() {
+            refreshBtn.disabled = true;
+            setStatus('Refreshing balance...', 'info');
+            loadAccounts();
+            setTimeout(function() { refreshBtn.disabled = false; }, 1000);
+        });
+
+        // Initial load
+        loadAccounts();
+    })();
+
+    // ===== AI FINANCIAL ASSISTANT =====
+    (function() {
+        var chatEl = document.getElementById('ai-chat-messages');
+        var inputEl = document.getElementById('ai-input');
+        var sendBtn = document.getElementById('btn-ai-send');
+
+        function escHtml(s) { var d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+        function addMessage(text, sender) {
+            var div = document.createElement('div');
+            div.style.marginBottom = 'var(--space-2)';
+            div.style.padding = 'var(--space-2) var(--space-3)';
+            div.style.borderRadius = 'var(--radius)';
+            if (sender === 'user') {
+                div.style.background = 'var(--primary-light)';
+                div.style.textAlign = 'right';
+                div.innerHTML = '<strong>You:</strong> ' + escHtml(text);
+            } else if (sender === 'ai') {
+                div.style.background = 'var(--bg-card)';
+                div.style.border = '1px solid var(--border)';
+                div.innerHTML = '<strong>IntelliBank AI:</strong> ' + text.replace(/\n/g, '<br>');
+            } else {
+                div.style.color = 'var(--text-muted)';
+                div.style.fontStyle = 'italic';
+                div.innerHTML = text;
+            }
+            chatEl.appendChild(div);
+            chatEl.scrollTop = chatEl.scrollHeight;
+            return div;
+        }
+
+        function sendQuestion() {
+            var q = inputEl.value.trim();
+            if (!q) return;
+            inputEl.value = '';
+            addMessage(q, 'user');
+            var loadingEl = addMessage('Thinking...', 'loading');
+            sendBtn.disabled = true;
+            fetch('/api/ai/assistant', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ question: q })
+            }).then(function(r){return r.json();}).then(function(data) {
+                chatEl.removeChild(loadingEl);
+                sendBtn.disabled = false;
+                if (data.ok && data.answer) {
+                    addMessage(data.answer, 'ai');
+                } else {
+                    var errMsg = data.error || 'Unable to get a response. Please try again.';
+                    if (errMsg.indexOf('not configured') !== -1) {
+                        addMessage('Gemini API is not configured. Please set GEMINI_API_KEY in your .env file.', 'loading');
+                    } else {
+                        addMessage('Error: ' + escHtml(errMsg), 'loading');
+                    }
+                }
+            }).catch(function() {
+                chatEl.removeChild(loadingEl);
+                sendBtn.disabled = false;
+                addMessage('Unable to reach the AI service. Please try again later.', 'loading');
+            });
+        }
+
+        sendBtn.addEventListener('click', sendQuestion);
+        inputEl.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+        });
+    })();
 
     // Lightweight budget editor (CSV-backed)
     var btnBudgets = document.getElementById('btn-manage-budgets');

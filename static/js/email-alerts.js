@@ -1,32 +1,25 @@
-// Initialize EmailJS
-emailjs.init("jXvXhNRsEHNLsbS8V");
+// EmailJS configuration is injected from server-side env-backed config.
+(function () {
+  if (window.__EMAILJS_CONFIG__ && window.__EMAILJS_CONFIG__.publicKey) {
+    emailjs.init(window.__EMAILJS_CONFIG__.publicKey);
+  }
+})();
 
-// Prevent duplicate emails in same session
 const sentAlerts = new Set();
 
 function sendFinanceAlert(userId, message) {
+  const cfg = window.__EMAILJS_CONFIG__ || {};
+  if (!cfg.publicKey || !cfg.serviceId || !cfg.templateId) {
+    return;
+  }
 
-    // Avoid duplicate alerts
-    const key = userId + message;
+  const key = userId + message;
+  if (sentAlerts.has(key)) {
+    return;
+  }
+  sentAlerts.add(key);
 
-    if (sentAlerts.has(key)) {
-        return;
-    }
-
-    sentAlerts.add(key);
-
-    emailjs.send(
-        "service_83ifdsp",
-        "template_5txq00d",
-        {
-            user_id: userId,
-            message: message
-        }
-    )
-    .then(function() {
-        console.log("Finance alert email sent");
-    })
-    .catch(function(error) {
-        console.log("Email failed:", error);
-    });
+  emailjs
+    .send(cfg.serviceId, cfg.templateId, { user_id: userId, message: message })
+    .catch(function () {});
 }

@@ -11,7 +11,8 @@
 <div class="flex-wrap mb-3">
     <a href="/enter" class="btn btn-primary">📧 Enter with email</a>
     <a href="/load_sample_data" class="btn btn-success">🚀 Try Sample Dataset</a>
-    <a href="/register" class="btn">Get Started — Register</a>
+    <a href="{{ url_for('main.register') }}" class="btn">Get Started — Register</a>
+    <a href="{{ url_for('main.login') }}" class="btn btn-secondary">Login</a>
     <button type="button" class="btn btn-secondary" id="btn-how-it-works">How it works</button>
 </div>
 <p class="text-muted" style="font-size: 0.9rem; margin-top: -8px;">Use your email to continue: existing users see their data; new users are asked to register.</p>

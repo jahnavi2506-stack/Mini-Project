@@ -1,0 +1,155 @@
+{
+  "info": {
+    "name": "IntelliBank",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:5000" },
+    { "key": "email", "value": "demo@example.com" },
+    { "key": "password", "value": "Password123!" },
+    { "key": "public_token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"username\": \"demo_user\",\n  \"password\": \"{{password}}\",\n  \"monthly_income\": 50000\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Me",
+          "request": { "method": "GET", "url": "{{base_url}}/api/auth/me" }
+        },
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "url": "{{base_url}}/api/auth/logout" }
+        }
+      ]
+    },
+    {
+      "name": "Transactions",
+      "item": [
+        {
+          "name": "Create Transaction",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500,\n  \"description\": \"Coffee\",\n  \"kind\": \"expense\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Transactions",
+          "request": { "method": "GET", "url": "{{base_url}}/api/transactions" }
+        }
+      ]
+    },
+    {
+      "name": "Budgets",
+      "item": [
+        { "name": "Get Budgets", "request": { "method": "GET", "url": "{{base_url}}/api/budgets" } },
+        {
+          "name": "Set Budgets",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/budgets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"budgets\": {\n    \"food\": 8000,\n    \"transport\": 3000\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plaid",
+      "item": [
+        { "name": "Create Link Token", "request": { "method": "POST", "url": "{{base_url}}/api/plaid/link-token" } },
+        {
+          "name": "Exchange Public Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/plaid/exchange",
+            "body": { "mode": "raw", "raw": "{\n  \"public_token\": \"{{public_token}}\"\n}" }
+          }
+        },
+        { "name": "Accounts", "request": { "method": "GET", "url": "{{base_url}}/api/plaid/accounts" } },
+        { "name": "Balances", "request": { "method": "GET", "url": "{{base_url}}/api/plaid/balances" } },
+        { "name": "Sync Transactions", "request": { "method": "POST", "url": "{{base_url}}/api/plaid/sync" } }
+      ]
+    },
+    {
+      "name": "ML",
+      "item": [
+        {
+          "name": "Categorize",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/ml/categorize",
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Uber ride\",\n  \"merchant\": \"Uber\"\n}" }
+          }
+        },
+        { "name": "Anomalies", "request": { "method": "GET", "url": "{{base_url}}/api/ml/anomalies" } },
+        { "name": "Forecast", "request": { "method": "GET", "url": "{{base_url}}/api/ml/forecast" } }
+      ]
+    },
+    {
+      "name": "AI",
+      "item": [
+        {
+          "name": "Financial Assistant",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/ai/assistant",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Where did I spend the most this month?\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Insights",
+      "item": [
+        { "name": "Dashboard Snapshot", "request": { "method": "GET", "url": "{{base_url}}/api/insights/dashboard" } },
+        { "name": "Financial Charts", "request": { "method": "GET", "url": "{{base_url}}/api/insights/financial" } }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        { "name": "Health", "request": { "method": "GET", "url": "{{base_url}}/health" } },
+        { "name": "Ready", "request": { "method": "GET", "url": "{{base_url}}/health/ready" } }
+      ]
+    }
+  ]
+}

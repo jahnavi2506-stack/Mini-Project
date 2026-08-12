@@ -8,9 +8,6 @@ from dataclasses import dataclass
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
-from flask_sqlalchemy import SQLAlchemy
-
-
 @dataclass
 class Transaction:
     """
@@ -82,44 +79,4 @@ class DataLoader(ABC):
             UserProfile object or None if not found
         """
         raise NotImplementedError("Subclass must implement load_user_profile")
-    
 
-db = SQLAlchemy()
-
-class DBUser(db.Model):
-
-    id = db.Column(db.Integer, primary_key=True)
-
-    email = db.Column(db.String(120), unique=True, nullable=False)
-
-    name = db.Column(db.String(100))
-
-
-class DBTransaction(db.Model):
-
-    id = db.Column(db.Integer, primary_key=True)
-
-    user_id = db.Column(db.Integer, nullable=False)
-
-    type = db.Column(db.String(20))
-
-    amount = db.Column(db.Float)
-
-    category = db.Column(db.String(50))
-
-    description = db.Column(db.String(200))
-
-    merchant = db.Column(db.String(100))
-
-    date = db.Column(db.String(50))
-
-
-class DBBudget(db.Model):
-
-    id = db.Column(db.Integer, primary_key=True)
-
-    user_id = db.Column(db.Integer, nullable=False)
-
-    category = db.Column(db.String(50))
-
-    limit = db.Column(db.Float)

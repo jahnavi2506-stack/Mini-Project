@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.db
+instance/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+ml/models/*.pkl
+ml/models/*.joblib
+demo_output.txt
+*.log
