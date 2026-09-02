@@ -132,12 +132,15 @@ class PlaidService:
                     continue
                 amount = float(tx.get("amount") or 0.0)
                 signed_amount = -abs(amount)
+                category_raw = (tx.get("personal_finance_category") or {}).get("primary")
+                if hasattr(category_raw, "value"):
+                    category_raw = category_raw.value
                 db.session.add(
                     Transaction(
                         user_id=user.id,
                         amount=signed_amount,
                         description=tx.get("name") or "Plaid transaction",
-                        category=(tx.get("personal_finance_category") or {}).get("primary"),
+                        category=category_raw,
                         merchant=tx.get("merchant_name"),
                         transaction_date=datetime.fromisoformat(str(tx.get("date"))),
                         source="plaid",
