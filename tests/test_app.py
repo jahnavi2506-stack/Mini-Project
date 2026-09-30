@@ -1,39 +1,6 @@
-import pytest
-
-from app import create_app
 from app.extensions import db
 from app.models import User
 from app.utils.security import hash_password
-
-
-@pytest.fixture
-def app():
-    app = create_app("testing")
-    with app.app_context():
-        db.create_all()
-        yield app
-        db.session.remove()
-        db.drop_all()
-
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
-
-
-@pytest.fixture
-def user(app):
-    with app.app_context():
-        user = User(
-            email="test@example.com",
-            username="testuser",
-            password_hash=hash_password("Password123!"),
-            name="Test User",
-            monthly_income=50000,
-        )
-        db.session.add(user)
-        db.session.commit()
-        return user
 
 
 def test_health(client):
@@ -113,9 +80,9 @@ def test_finance_score(client, app):
     client.post("/api/transactions", json={"amount": 1000, "description": "Food", "kind": "expense", "category": "food"})
     with app.app_context():
         user = db.session.get(User, user_id)
-        from app.services.transaction_service import TransactionService
-        from app.services.notification_service import NotificationService
         from app.services.budget_service import BudgetService
+        from app.services.notification_service import NotificationService
+        from app.services.transaction_service import TransactionService
 
         txs = TransactionService.as_dataclass(user)
         score = NotificationService.finance_score(txs, user.monthly_income, BudgetService.get_user_budgets(user))

@@ -15,6 +15,23 @@
       "item": [
         {
           "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Register returns 201 or 409 if the user already exists', function () {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('Register response includes ok', function () {",
+                  "  pm.expect(json).to.have.property('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -27,6 +44,24 @@
         },
         {
           "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Login status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Login succeeds', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.user).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -39,11 +74,26 @@
         },
         {
           "name": "Me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Me status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Me returns the authenticated user', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.user).to.have.property('email');",
+                  "  pm.expect(json.user).to.have.property('username');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": { "method": "GET", "url": "{{base_url}}/api/auth/me" }
-        },
-        {
-          "name": "Logout",
-          "request": { "method": "POST", "url": "{{base_url}}/api/auth/logout" }
         }
       ]
     },
@@ -52,6 +102,25 @@
       "item": [
         {
           "name": "Create Transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Create transaction status is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Created transaction includes description and amount', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.transaction.description).to.eql('Coffee');",
+                  "  pm.expect(json.transaction).to.have.property('amount');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -64,6 +133,24 @@
         },
         {
           "name": "List Transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('List transactions status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Transactions is an array', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.transactions).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": { "method": "GET", "url": "{{base_url}}/api/transactions" }
         }
       ]
@@ -71,9 +158,49 @@
     {
       "name": "Budgets",
       "item": [
-        { "name": "Get Budgets", "request": { "method": "GET", "url": "{{base_url}}/api/budgets" } },
+        {
+          "name": "Get Budgets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Get budgets status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Budgets object is present', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('budgets');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/budgets" }
+        },
         {
           "name": "Set Budgets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Set budgets status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Saved food and transport limits', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.budgets.food).to.eql(8000);",
+                  "  pm.expect(json.budgets.transport).to.eql(3000);",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -89,9 +216,47 @@
     {
       "name": "Plaid",
       "item": [
-        { "name": "Create Link Token", "request": { "method": "POST", "url": "{{base_url}}/api/plaid/link-token" } },
+        {
+          "name": "Create Link Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Link token returns success or graceful Plaid failure', function () {",
+                  "  pm.expect([200, 502]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('Link token response includes ok', function () {",
+                  "  pm.expect(json).to.have.property('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "POST", "url": "{{base_url}}/api/plaid/link-token" }
+        },
         {
           "name": "Exchange Public Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Empty public_token is rejected', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Exchange error mentions public_token', function () {",
+                  "  pm.expect(json.ok).to.eql(false);",
+                  "  pm.expect(json.error).to.include('public_token');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -99,9 +264,71 @@
             "body": { "mode": "raw", "raw": "{\n  \"public_token\": \"{{public_token}}\"\n}" }
           }
         },
-        { "name": "Accounts", "request": { "method": "GET", "url": "{{base_url}}/api/plaid/accounts" } },
-        { "name": "Balances", "request": { "method": "GET", "url": "{{base_url}}/api/plaid/balances" } },
-        { "name": "Sync Transactions", "request": { "method": "POST", "url": "{{base_url}}/api/plaid/sync" } }
+        {
+          "name": "Accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Accounts status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Accounts is an array', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.accounts).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/plaid/accounts" }
+        },
+        {
+          "name": "Balances",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Balances status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Balances include current_balance', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('current_balance');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/plaid/balances" }
+        },
+        {
+          "name": "Sync Transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Sync returns 404 without a linked bank, or 200 if one exists', function () {",
+                  "  pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('Sync response includes ok', function () {",
+                  "  pm.expect(json).to.have.property('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "POST", "url": "{{base_url}}/api/plaid/sync" }
+        }
       ]
     },
     {
@@ -109,6 +336,24 @@
       "item": [
         {
           "name": "Categorize",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Categorize status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Categorize returns a category', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('category');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -116,8 +361,51 @@
             "body": { "mode": "raw", "raw": "{\n  \"description\": \"Uber ride\",\n  \"merchant\": \"Uber\"\n}" }
           }
         },
-        { "name": "Anomalies", "request": { "method": "GET", "url": "{{base_url}}/api/ml/anomalies" } },
-        { "name": "Forecast", "request": { "method": "GET", "url": "{{base_url}}/api/ml/forecast" } }
+        {
+          "name": "Anomalies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Anomalies status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Anomaly alerts is an array', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json.alerts).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/ml/anomalies" }
+        },
+        {
+          "name": "Forecast",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Forecast status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Forecast includes spending and cashflow', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('spending');",
+                  "  pm.expect(json).to.have.property('cashflow');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/ml/forecast" }
+        }
       ]
     },
     {
@@ -125,6 +413,23 @@
       "item": [
         {
           "name": "Financial Assistant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Assistant returns success or graceful Gemini failure', function () {",
+                  "  pm.expect([200, 502]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('Assistant response includes ok', function () {",
+                  "  pm.expect(json).to.have.property('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -140,15 +445,125 @@
     {
       "name": "Insights",
       "item": [
-        { "name": "Dashboard Snapshot", "request": { "method": "GET", "url": "{{base_url}}/api/insights/dashboard" } },
-        { "name": "Financial Charts", "request": { "method": "GET", "url": "{{base_url}}/api/insights/financial" } }
+        {
+          "name": "Dashboard Snapshot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Dashboard status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Dashboard includes charts and summary', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('charts');",
+                  "  pm.expect(json).to.have.property('summary');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/insights/dashboard" }
+        },
+        {
+          "name": "Financial Charts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Financial charts status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Charts object is present', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "  pm.expect(json).to.have.property('charts');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/insights/financial" }
+        }
       ]
     },
     {
       "name": "Health",
       "item": [
-        { "name": "Health", "request": { "method": "GET", "url": "{{base_url}}/health" } },
-        { "name": "Ready", "request": { "method": "GET", "url": "{{base_url}}/health/ready" } }
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Health status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Health reports ok', function () {",
+                  "  pm.expect(json.status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Ready",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Ready status is 200 when the database is up', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Ready checks include database', function () {",
+                  "  pm.expect(json.status).to.eql('ready');",
+                  "  pm.expect(json.checks.database).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health/ready" }
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "item": [
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Logout status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Logout succeeds', function () {",
+                  "  pm.expect(json.ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "POST", "url": "{{base_url}}/api/auth/logout" }
+        }
       ]
     }
   ]

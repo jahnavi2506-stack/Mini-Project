@@ -64,6 +64,10 @@ class TestingConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
+    RATELIMIT_ENABLED = False
+    GEMINI_API_KEY = ""
+    PLAID_CLIENT_ID = ""
+    PLAID_SECRET = ""
 
 
 config_by_name = {
