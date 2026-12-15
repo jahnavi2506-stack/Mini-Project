@@ -3,6 +3,39 @@ from app.models import User
 from app.utils.security import hash_password
 
 
+def test_load_sample_data_requires_login(client, app):
+    res = client.get("/load_sample_data")
+    assert res.status_code == 302
+    assert "/login" in res.headers["Location"]
+    assert client.get("/api/auth/me").status_code == 401
+    with app.app_context():
+        assert User.query.filter_by(username="user123").first() is None
+        assert User.query.count() == 0
+
+
+def test_load_sample_data_keeps_the_signed_in_user(auth_client, app):
+    me = auth_client.get("/api/auth/me")
+    assert me.status_code == 200
+    username = me.get_json()["user"]["username"]
+
+    res = auth_client.get("/load_sample_data")
+    assert res.status_code == 200
+    assert b"Sample Data Loaded" in res.data
+
+    me_after = auth_client.get("/api/auth/me")
+    assert me_after.status_code == 200
+    assert me_after.get_json()["user"]["username"] == username
+    assert username != "user123"
+
+    demo_login = auth_client.post(
+        "/api/auth/login",
+        json={"email": "user123@gmail.com", "password": "demo1234"},
+    )
+    assert demo_login.status_code == 401
+    with app.app_context():
+        assert User.query.filter_by(username="user123").first() is None
+
+
 def test_health(client):
     res = client.get("/health")
     assert res.status_code == 200

@@ -20,7 +20,6 @@ from app.services.budget_service import BudgetService
 from app.services.chart_service import ChartService, parse_month
 from app.services.financial_data_service import FinancialDataService
 from app.services.forecast_service import ForecastService
-from app.services.import_service import import_csv_data, seed_demo_user
 from app.services.notification_service import NotificationService
 from app.services.pipeline_service import PipelineService
 from app.services.transaction_service import TransactionService
@@ -188,25 +187,33 @@ def _seed_sample_transactions(user: User, limit: int = 50) -> int:
 
 
 @main_bp.route("/load_sample_data")
+@login_required
 def load_sample_data():
+    """Load sample transactions for the signed-in user.
+
+    This route must not create the shared demo account or replace the
+    current session with that account.
+    """
+    user = current_user
     try:
-        stats = import_csv_data(str(current_app.config["DATA_DIR"]))
-        user = seed_demo_user()
         _seed_sample_transactions(user)
-        pipeline = PipelineService.get_pipeline(user)
         txs = TransactionService.as_dataclass(user)
         if len(txs) >= 2:
+            pipeline = PipelineService.get_pipeline(user)
             pipeline.train(user_id=user.username)
-        login_user(user)
         return render_template(
             "sample_data_loaded.html",
             user_id=user.username,
             transaction_count=len(txs),
             user_profile=user,
-            import_stats=stats,
+            import_stats={"transactions": len(txs)},
         )
     except Exception as exc:
-        return render_template("error.html", message=f"Error loading sample data: {exc}", user_id="")
+        return render_template(
+            "error.html",
+            message=f"Error loading sample data: {exc}",
+            user_id=user.username,
+        )
 
 
 @main_bp.route("/dashboard/<username>")
