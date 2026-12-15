@@ -3,5 +3,4 @@
 __pycache__
 instance
 .pytest_cache
-ml/models/*.joblib
 *.pyc

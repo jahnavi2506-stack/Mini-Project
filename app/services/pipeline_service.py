@@ -70,6 +70,16 @@ class PipelineService:
                 logger.warning("Failed to load anomaly model: %s", exc)
 
     @staticmethod
+    def artifacts_present() -> bool:
+        models_dir = Path(__file__).resolve().parents[2] / "ml" / "models"
+        required = (
+            "category_model.joblib",
+            "anomaly_model.joblib",
+            "spending_forecast_model.joblib",
+        )
+        return all((models_dir / name).is_file() for name in required)
+
+    @staticmethod
     def get_model_metadata() -> Dict[str, Any]:
         meta_path = Path(__file__).resolve().parents[2] / "ml" / "models" / "metadata.json"
         if not meta_path.exists():

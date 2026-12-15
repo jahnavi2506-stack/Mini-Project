@@ -12,7 +12,6 @@ htmlcov/
 .venv/
 venv/
 ml/models/*.pkl
-ml/models/*.joblib
 demo_output.txt
 *.log
 docs/

@@ -22,7 +22,7 @@ def ready():
         return jsonify({"status": "not_ready", "checks": checks, "error": str(exc)}), 503
 
     meta = PipelineService.get_model_metadata()
-    checks["models"] = bool(meta)
+    checks["models"] = PipelineService.artifacts_present()
     status = "ready" if checks["database"] else "not_ready"
     code = 200 if status == "ready" else 503
     return jsonify({"status": status, "checks": checks, "model_metadata": meta}), code
