@@ -16,15 +16,11 @@ _INSECURE_SECRET_KEYS = {
 
 
 def normalize_postgres_url(url: str) -> str:
-    """Make hosted Postgres DSNs usable by SQLAlchemy and psycopg2.
-
-    Render and some Neon strings use postgres://, which SQLAlchemy rejects.
-    channel_binding is removed because older libpq builds refuse the option.
-    sslmode=require is added only for Neon hosts that omitted it. Local
-    Postgres URLs are left without SSL so Docker Compose keeps working.
-    """
+    
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://") :]
+        url = "postgresql+psycopg2://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://") :]
     if not (url.startswith("postgresql://") or url.startswith("postgresql+")):
         return url
 
