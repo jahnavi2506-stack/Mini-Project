@@ -18,21 +18,23 @@ def categorize():
     if not description:
         return jsonify({"ok": False, "error": "description is required"}), 400
 
-    pipeline = PipelineService.get_pipeline(current_user)
     category = predict_category(description, merchant)
-    confidence = 0.0
+    confidence = 1.0 if category != "other" else 0.0
     method = "rule_based"
 
-    if pipeline.transaction_categorizer._is_fitted:
-        from src.data_models import Transaction
-        from datetime import datetime
+    if category == "other":
+        pipeline = PipelineService.get_pipeline(current_user)
+        if pipeline.transaction_categorizer._is_fitted:
+            from src.data_models import Transaction
+            from datetime import datetime
 
-        pred = pipeline.transaction_categorizer.predict(
-            Transaction(amount=-1.0, description=description, timestamp=datetime.now(), merchant=merchant)
-        )
-        category = pred.predicted_category
-        confidence = pred.confidence
-        method = "ml_model"
+            pred = pipeline.transaction_categorizer.predict(
+                Transaction(amount=-1.0, description=description, timestamp=datetime.now(), merchant=merchant)
+            )
+            if pred.confidence >= 0.75 and pred.predicted_category not in ("", "uncategorized", "other"):
+                category = pred.predicted_category
+                confidence = pred.confidence
+                method = "ml_model"
 
     return jsonify({"ok": True, "category": category, "confidence": confidence, "method": method})
 

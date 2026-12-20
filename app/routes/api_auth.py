@@ -3,6 +3,7 @@ from flask_login import login_required, login_user, logout_user, current_user
 
 from app.extensions import db, limiter
 from app.models import User
+from app.services.transaction_service import TransactionService
 from app.utils.security import hash_password, verify_password
 
 auth_bp = Blueprint("auth_api", __name__, url_prefix="/api/auth")
@@ -71,7 +72,7 @@ def me():
                 "email": current_user.email,
                 "monthly_income": current_user.monthly_income,
                 "savings_goal": current_user.savings_goal,
-                "current_balance": current_user.current_balance,
+                "current_balance": TransactionService.ledger_balance(current_user),
                 "low_balance_threshold": current_user.low_balance_threshold,
             },
         }

@@ -38,14 +38,17 @@ def list_transactions():
 def create_transaction():
     payload = request.get_json(silent=True) or {}
     try:
+        raw_kind = (payload.get("kind") or "").strip().lower()
+        raw_date = payload.get("transaction_date") or payload.get("date")
         row = TransactionService.create(
             current_user,
             amount=float(payload.get("amount", 0)),
             description=(payload.get("description") or "").strip(),
             category=(payload.get("category") or "").strip(),
             merchant=(payload.get("merchant") or "").strip(),
-            kind=(payload.get("kind") or "expense").strip().lower(),
-            transaction_date=datetime.fromisoformat(payload["date"]) if payload.get("date") else None,
+            kind=raw_kind or "expense",
+            transaction_date=TransactionService.parse_transaction_date(raw_date),
+            kind_explicit=bool(raw_kind),
         )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400

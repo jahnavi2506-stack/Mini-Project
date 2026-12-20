@@ -110,7 +110,6 @@ class PlaidService:
             row.last_synced_at = datetime.utcnow()
             accounts.append(row)
         db.session.commit()
-        self._update_user_balance(user)
         return accounts
 
     def sync_transactions(self, user: User, item: PlaidItem, days: int = 30) -> int:
@@ -131,7 +130,7 @@ class PlaidService:
                 if Transaction.query.filter_by(plaid_transaction_id=plaid_tx_id).first():
                     continue
                 amount = float(tx.get("amount") or 0.0)
-                signed_amount = -abs(amount)
+                signed_amount = PlaidService.plaid_amount_to_signed(amount)
                 category_raw = (tx.get("personal_finance_category") or {}).get("primary")
                 if hasattr(category_raw, "value"):
                     category_raw = category_raw.value
@@ -151,15 +150,16 @@ class PlaidService:
             cursor = response.get("next_cursor")
             if not response.get("has_more"):
                 break
+        from app.services.transaction_service import TransactionService
+
+        TransactionService.sync_stored_balance(user)
         db.session.commit()
-        self._update_user_balance(user)
         return inserted
 
     @staticmethod
-    def _update_user_balance(user: User) -> None:
-        accounts = BankAccount.query.filter_by(user_id=user.id).all()
-        user.current_balance = sum(float(a.current_balance or 0.0) for a in accounts)
-        db.session.commit()
+    def plaid_amount_to_signed(amount: float) -> float:
+        """Plaid positive amounts are outflows. Negative amounts are inflows."""
+        return -float(amount)
 
     def list_accounts(self, user: User) -> List[BankAccount]:
         return BankAccount.query.filter_by(user_id=user.id).all()

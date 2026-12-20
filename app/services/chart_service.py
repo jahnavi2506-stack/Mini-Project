@@ -88,9 +88,11 @@ class ChartService:
         category_order = ["Food", "Transport", "Shopping", "Bills", "Education", "Other"]
         category_keys = {
             "food": "Food",
+            "groceries": "Food",
             "transport": "Transport",
             "shopping": "Shopping",
             "bills": "Bills",
+            "utilities": "Bills",
             "education": "Education",
         }
         category_totals = defaultdict(float)

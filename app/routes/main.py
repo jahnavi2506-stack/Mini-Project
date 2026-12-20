@@ -17,14 +17,13 @@ from flask_login import current_user, login_required, login_user, logout_user
 from app.extensions import db
 from app.models import FinancialGoal, User
 from app.services.budget_service import BudgetService
-from app.services.chart_service import ChartService, parse_month
+from app.services.chart_service import ChartService, month_start, parse_month
 from app.services.financial_data_service import FinancialDataService
 from app.services.forecast_service import ForecastService
 from app.services.notification_service import NotificationService
 from app.services.pipeline_service import PipelineService
 from app.services.transaction_service import TransactionService
 from app.utils.security import hash_password, verify_password
-from src.data_models import Transaction
 
 main_bp = Blueprint("main", __name__)
 
@@ -142,7 +141,6 @@ def register():
         )
         db.session.add(user)
         db.session.commit()
-        _seed_sample_transactions(user)
         _send_registration_email(email, username)
         login_user(user)
         flash("Registration successful.", "success")
@@ -228,7 +226,7 @@ def dashboard(username):
         scope_param = "6months"
 
     txs = TransactionService.as_dataclass(user)
-    focus_month = parse_month(month_param) or ChartService.latest_transaction_month(txs) or ChartService.month_start(datetime.now().date())
+    focus_month = parse_month(month_param) or ChartService.latest_transaction_month(txs) or month_start(datetime.now().date())
     available_months = ChartService.available_months(txs, 12)
     if not month_param and available_months:
         focus_month = parse_month(available_months[0][0]) or focus_month
@@ -297,6 +295,7 @@ def dashboard(username):
 
     class RowView:
         def __init__(self, row):
+            self.id = row.id
             self.timestamp = row.transaction_date
             self.amount = row.amount
             self.description = row.description
@@ -330,6 +329,7 @@ def dashboard(username):
         summary=summary,
         forecast=forecast,
         goals=goals,
+        ledger_balance=TransactionService.ledger_balance(user),
         config=current_app.config,
     )
 
@@ -341,30 +341,66 @@ def add_transaction(username):
         return redirect_resp
     if request.method == "POST":
         try:
-            row = TransactionService.create(
+            raw_kind = (request.form.get("kind") or "").strip().lower()
+            TransactionService.create(
                 user,
                 amount=float(request.form.get("amount") or 0),
                 description=(request.form.get("description") or "").strip(),
                 category=(request.form.get("category") or "").strip(),
                 merchant=(request.form.get("merchant") or "").strip(),
-                kind="expense",
+                kind=raw_kind or "expense",
+                transaction_date=TransactionService.parse_transaction_date(request.form.get("transaction_date")),
+                kind_explicit=bool(raw_kind),
             )
         except ValueError as exc:
             flash(str(exc), "warning")
             return redirect(url_for("main.add_transaction", username=username))
-        pipeline = PipelineService.get_pipeline(user)
-        results = {}
-        if pipeline._is_trained:
-            try:
-                results = pipeline.process_transactions(
-                    [Transaction(amount=row.amount, description=row.description, timestamp=row.transaction_date, category=row.category, merchant=row.merchant, user_id=user.username)],
-                    user_id=user.username,
-                )
-            except Exception:
-                results = {}
-        tx_view = Transaction(row.amount, row.description, row.transaction_date, row.category, row.merchant, user.username)
-        return render_template("transaction_result.html", user_id=user.username, transaction=tx_view, results=results)
-    return render_template("add_transaction.html", user_id=user.username)
+        flash("Transaction added.", "success")
+        return redirect(url_for("main.dashboard", username=user.username))
+    return render_template("add_transaction.html", user_id=user.username, transaction=None)
+
+
+@main_bp.route("/edit_transaction/<username>/<int:tx_id>", methods=["GET", "POST"])
+def edit_transaction(username, tx_id):
+    user, redirect_resp = _require_user(username)
+    if redirect_resp:
+        return redirect_resp
+    row = TransactionService.get_for_user(user, tx_id)
+    if row is None:
+        flash("Transaction not found.", "warning")
+        return redirect(url_for("main.dashboard", username=user.username))
+    if request.method == "POST":
+        try:
+            raw_kind = (request.form.get("kind") or "").strip().lower()
+            TransactionService.update(
+                user,
+                tx_id,
+                amount=float(request.form.get("amount") or 0),
+                description=(request.form.get("description") or "").strip(),
+                category=(request.form.get("category") or "").strip(),
+                merchant=(request.form.get("merchant") or "").strip(),
+                kind=raw_kind or "expense",
+                transaction_date=TransactionService.parse_transaction_date(request.form.get("transaction_date")),
+                kind_explicit=bool(raw_kind),
+            )
+        except ValueError as exc:
+            flash(str(exc), "warning")
+            return redirect(url_for("main.edit_transaction", username=username, tx_id=tx_id))
+        flash("Transaction updated.", "success")
+        return redirect(url_for("main.dashboard", username=user.username))
+    return render_template("add_transaction.html", user_id=user.username, transaction=row)
+
+
+@main_bp.route("/delete_transaction/<username>/<int:tx_id>", methods=["POST"])
+def delete_transaction(username, tx_id):
+    user, redirect_resp = _require_user(username)
+    if redirect_resp:
+        return redirect_resp
+    if not TransactionService.delete(user, tx_id):
+        flash("Transaction not found.", "warning")
+    else:
+        flash("Transaction deleted.", "success")
+    return redirect(url_for("main.dashboard", username=user.username))
 
 
 @main_bp.route("/train/<username>")
@@ -434,6 +470,8 @@ def api_dashboard_snapshot(username):
             "transaction_count": len(txs),
             "is_trained": bool(getattr(pipeline, "_is_trained", False)),
             "charts": charts,
+            "current_balance": TransactionService.ledger_balance(user),
+            "summary": FinancialDataService.monthly_summary(txs, user.monthly_income),
             "recent_transactions": [TransactionService.to_payload(r) for r in TransactionService.list_for_user(user)],
         }
     )
@@ -448,13 +486,17 @@ def api_add_transaction(username):
 
     payload = request.get_json(silent=True) or request.form or {}
     try:
+        raw_kind = (payload.get("kind") or "").strip().lower()
+        raw_date = payload.get("transaction_date") or payload.get("date")
         TransactionService.create(
             user,
             amount=float(payload.get("amount", 0)),
             description=(payload.get("description") or "").strip(),
             category=(payload.get("category") or "").strip(),
             merchant=(payload.get("merchant") or "").strip(),
-            kind=(payload.get("kind") or "expense").strip().lower(),
+            kind=raw_kind or "expense",
+            transaction_date=TransactionService.parse_transaction_date(raw_date),
+            kind_explicit=bool(raw_kind),
         )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400

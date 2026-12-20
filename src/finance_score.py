@@ -50,7 +50,6 @@ class FinanceScoreCalculator:
         anomaly_count: int = 0,
     ) -> Dict[str, Any]:
         txs = transactions or []
-        income = float(monthly_income or 0.0)
         budgets = budgets or {}
 
         today = datetime.now().date()
@@ -68,8 +67,8 @@ class FinanceScoreCalculator:
             else:
                 month_expenses += abs(amt)
 
-        # Prefer profile income; otherwise use transactions income this month
-        effective_income = income if income > 0 else month_income
+        # Savings use income received this month, not the profile figure.
+        effective_income = month_income
 
         insights: List[str] = []
 

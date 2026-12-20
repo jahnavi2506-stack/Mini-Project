@@ -26,7 +26,9 @@ class NotificationService:
             anomaly_alerts=anomaly_alerts,
         )
 
-        balance = float(user.current_balance or 0.0)
+        from app.services.transaction_service import TransactionService
+
+        balance = TransactionService.ledger_balance(user)
         threshold = float(user.low_balance_threshold or 0.0)
         if threshold > 0 and balance < threshold:
             notifications.insert(

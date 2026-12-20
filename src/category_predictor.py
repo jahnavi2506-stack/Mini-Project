@@ -1,33 +1,84 @@
-"""
-AI Expense Categorization (rule-based)
-
-Predicts transaction category from description / merchant using keywords.
-"""
+"""Rule-based expense categorization from description and merchant text."""
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 
-KEYWORDS = {
-    "food": ["pizza", "dominos", "swiggy", "zomato", "kfc", "mcd", "restaurant", "cafe", "food", "burger"],
-    "transport": ["uber", "ola", "metro", "bus", "train", "fuel", "petrol", "diesel", "rapido", "auto"],
-    "shopping": ["amazon", "flipkart", "myntra", "shopping", "store", "mall"],
-    "bills": ["electricity", "water", "gas", "recharge", "internet", "wifi", "broadband", "bill", "rent"],
-    "education": ["tuition", "course", "udemy", "coursera", "school", "college", "university", "books", "fee", "education", "training", "certification"],
-    "entertainment": ["netflix", "movie", "spotify", "prime video", "hotstar", "cinema", "gaming"],
-}
+# Longer phrases are listed before shorter words in the same category.
+RULES = (
+    ("income", ("salary", "stipend", "freelance")),
+    (
+        "food",
+        (
+            "groceries",
+            "grocery",
+            "swiggy",
+            "zomato",
+            "restaurant",
+            "pizza",
+            "dominos",
+            "burger",
+            "cafe",
+            "food",
+        ),
+    ),
+    (
+        "transport",
+        ("uber", "ola", "rapido", "metro", "bus", "train", "fuel", "petrol", "diesel"),
+    ),
+    ("shopping", ("amazon", "flipkart", "myntra", "shopping", "mall")),
+    (
+        "utilities",
+        (
+            "electricity",
+            "utilities",
+            "utility",
+            "water bill",
+            "internet",
+            "wifi",
+            "broadband",
+            "recharge",
+        ),
+    ),
+    ("bills", ("rent", "bill")),
+    (
+        "education",
+        (
+            "college fees",
+            "college fee",
+            "tuition",
+            "college",
+            "university",
+            "school",
+            "udemy",
+            "coursera",
+            "books",
+        ),
+    ),
+    ("entertainment", ("netflix", "spotify", "hotstar", "cinema", "movie", "gaming")),
+)
+
+
+def _normalize(description: Optional[str], merchant: Optional[str]) -> str:
+    text = f"{description or ''} {merchant or ''}".lower()
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return f" {text.strip()} "
+
+
+def _contains_term(text: str, term: str) -> bool:
+    return f" {term} " in text
 
 
 def predict_category(description: Optional[str], merchant: Optional[str]) -> str:
-    text = f"{description or ''} {merchant or ''}".strip().lower()
-    if not text:
+    text = _normalize(description, merchant)
+    if text.strip() == "":
         return "other"
 
-    for category, words in KEYWORDS.items():
-        for w in words:
-            if w in text:
+    for category, terms in RULES:
+        ordered = sorted(terms, key=len, reverse=True)
+        for term in ordered:
+            if _contains_term(text, term):
                 return category
-
     return "other"
-

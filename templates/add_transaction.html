@@ -1,53 +1,62 @@
 {% extends "base.html" %}
 
-{% block title %}Add Transaction - {{ user_id }}{% endblock %}
+{% block title %}{% if transaction %}Edit Transaction{% else %}Add Transaction{% endif %} - {{ user_id }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h1>Add Transaction</h1>
+    <h1>{% if transaction %}Edit Transaction{% else %}Add Transaction{% endif %}</h1>
     <div class="nav" style="margin-bottom: 0;">
         <a href="/dashboard/{{ user_id }}">Dashboard</a>
         <a href="/">Home</a>
     </div>
 </div>
 
-<form method="POST" action="/add_transaction/{{ user_id }}">
+<form method="POST" action="{% if transaction %}/edit_transaction/{{ user_id }}/{{ transaction.id }}{% else %}/add_transaction/{{ user_id }}{% endif %}">
     <div class="grid-2">
         <div class="form-group">
+            <label for="kind">Type</label>
+            <select id="kind" name="kind">
+                <option value="expense" {% if not transaction or transaction.amount < 0 %}selected{% endif %}>Expense</option>
+                <option value="income" {% if transaction and transaction.amount >= 0 %}selected{% endif %}>Income</option>
+            </select>
+        </div>
+        <div class="form-group">
             <label for="amount">Amount (Rs)</label>
-            <input type="number" id="amount" name="amount" required min="0" step="0.01" placeholder="1000.00">
+            <input type="number" id="amount" name="amount" required min="0" step="0.01" placeholder="1000.00" value="{{ '%.2f'|format(transaction.amount|abs) if transaction else '' }}">
         </div>
         <div class="form-group">
             <label for="transaction_date">Date</label>
-            <input type="date" id="transaction_date" name="transaction_date" required>
+            <input type="date" id="transaction_date" name="transaction_date" required value="{{ transaction.transaction_date.strftime('%Y-%m-%d') if transaction else '' }}">
         </div>
     </div>
     <div class="grid-2">
         <div class="form-group">
             <label for="description">Description</label>
-            <input type="text" id="description" name="description" required placeholder="e.g. Uber ride, Zomato order">
+            <input type="text" id="description" name="description" required placeholder="e.g. Uber ride, Zomato order" value="{{ transaction.description if transaction else '' }}">
         </div>
         <div class="form-group">
             <label for="category">Category (optional)</label>
             <select id="category" name="category">
                 <option value="">— Select —</option>
-                <option value="food">Food</option>
-                <option value="transport">Transport</option>
-                <option value="shopping">Shopping</option>
-                <option value="bills">Bills</option>
-                <option value="education">Education</option>
-                <option value="housing">Housing</option>
-                <option value="entertainment">Entertainment</option>
-                <option value="other">Other</option>
+                {% set selected_category = transaction.category if transaction and transaction.category else '' %}
+                <option value="food" {% if selected_category == 'food' %}selected{% endif %}>Food</option>
+                <option value="transport" {% if selected_category == 'transport' %}selected{% endif %}>Transport</option>
+                <option value="shopping" {% if selected_category == 'shopping' %}selected{% endif %}>Shopping</option>
+                <option value="utilities" {% if selected_category == 'utilities' %}selected{% endif %}>Utilities</option>
+                <option value="bills" {% if selected_category == 'bills' %}selected{% endif %}>Bills</option>
+                <option value="education" {% if selected_category == 'education' %}selected{% endif %}>Education</option>
+                <option value="income" {% if selected_category == 'income' %}selected{% endif %}>Income</option>
+                <option value="entertainment" {% if selected_category == 'entertainment' %}selected{% endif %}>Entertainment</option>
+                <option value="other" {% if selected_category == 'other' %}selected{% endif %}>Other</option>
             </select>
         </div>
         <div class="form-group">
             <label for="merchant">Merchant (optional)</label>
-            <input type="text" id="merchant" name="merchant" placeholder="e.g. Uber, Zomato, BigBasket">
+            <input type="text" id="merchant" name="merchant" placeholder="e.g. Uber, Zomato, BigBasket" value="{{ transaction.merchant or '' if transaction else '' }}">
         </div>
     </div>
     <div style="display: flex; gap: 12px; margin-top: 8px;">
-        <button type="submit" class="btn">Add Transaction</button>
+        <button type="submit" class="btn">{% if transaction %}Save Changes{% else %}Add Transaction{% endif %}</button>
         <a href="/dashboard/{{ user_id }}" id="link-cancel" class="btn btn-secondary">Cancel</a>
     </div>
 </form>

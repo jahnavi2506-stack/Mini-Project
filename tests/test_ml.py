@@ -2,8 +2,19 @@ def test_predict_category_from_keywords():
     from src.category_predictor import predict_category
 
     assert predict_category("Uber ride", "Uber") == "transport"
+    assert predict_category("Ola cab", "") == "transport"
     assert predict_category("Zomato dinner", "") == "food"
+    assert predict_category("Swiggy order", "") == "food"
+    assert predict_category("Weekly groceries", "") == "food"
+    assert predict_category("Amazon order", "") == "shopping"
+    assert predict_category("Electricity bill", "") == "utilities"
+    assert predict_category("College fees", "") == "education"
+    assert predict_category("Monthly salary", "") == "income"
+    assert predict_category("Research stipend", "") == "income"
+    assert predict_category("Freelance payment", "") == "income"
     assert predict_category("Netflix subscription", "") == "entertainment"
+    assert predict_category("automatic transfer", "") == "other"
+    assert predict_category("training course", "") == "other"
     assert predict_category("", "") == "other"
     assert predict_category("unknown merchant xyz", "") == "other"
 
@@ -17,7 +28,7 @@ def test_categorize_api_uses_rule_based_fallback(auth_client):
     body = res.get_json()
     assert body["ok"] is True
     assert body["category"] == "transport"
-    assert "method" in body
+    assert body["method"] == "rule_based"
 
 
 def test_categorize_requires_description(auth_client):

@@ -27,14 +27,26 @@ class FinancialDataService:
             else:
                 month_expenses += abs(amt)
 
-        effective_income = float(monthly_income or 0.0) or month_income
-        savings = max(0.0, effective_income - month_expenses)
-        savings_rate = (savings / effective_income) if effective_income > 0 else 0.0
+        has_activity = month_income > 0 or month_expenses > 0
+        if not has_activity:
+            return {
+                "monthly_income": 0.0,
+                "monthly_expenses": 0.0,
+                "monthly_savings": None,
+                "savings_rate": None,
+                "has_activity": False,
+                "stated_monthly_income": round(float(monthly_income or 0.0), 2),
+            }
+
+        savings = month_income - month_expenses
+        savings_rate = (savings / month_income) if month_income > 0 else None
         return {
-            "monthly_income": round(effective_income, 2),
+            "monthly_income": round(month_income, 2),
             "monthly_expenses": round(month_expenses, 2),
             "monthly_savings": round(savings, 2),
-            "savings_rate": round(savings_rate, 4),
+            "savings_rate": round(savings_rate, 4) if savings_rate is not None else None,
+            "has_activity": True,
+            "stated_monthly_income": round(float(monthly_income or 0.0), 2),
         }
 
     @staticmethod

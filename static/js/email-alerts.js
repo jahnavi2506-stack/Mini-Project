@@ -9,7 +9,9 @@ const sentAlerts = new Set();
 
 function sendFinanceAlert(userId, message) {
   const cfg = window.__EMAILJS_CONFIG__ || {};
+  const toast = window.MiniApp && MiniApp.showToast;
   if (!cfg.publicKey || !cfg.serviceId || !cfg.templateId) {
+    if (toast) toast('Email alerts are not configured.', 'warning');
     return;
   }
 
@@ -21,5 +23,11 @@ function sendFinanceAlert(userId, message) {
 
   emailjs
     .send(cfg.serviceId, cfg.templateId, { user_id: userId, message: message })
-    .catch(function () {});
+    .then(function () {
+      if (toast) toast('Email alert request accepted. Delivery depends on the EmailJS template.', 'success');
+    })
+    .catch(function () {
+      sentAlerts.delete(key);
+      if (toast) toast('Email alert was not accepted by EmailJS.', 'error');
+    });
 }

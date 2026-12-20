@@ -59,10 +59,11 @@ def accounts():
 @login_required
 def balances():
     accounts = plaid_service.list_accounts(current_user)
+    bank_total = round(sum(float(a.current_balance or 0.0) for a in accounts), 2)
     return jsonify(
         {
             "ok": True,
-            "current_balance": current_user.current_balance,
+            "current_balance": bank_total,
             "accounts": [
                 {"name": a.name, "current_balance": a.current_balance, "available_balance": a.available_balance}
                 for a in accounts

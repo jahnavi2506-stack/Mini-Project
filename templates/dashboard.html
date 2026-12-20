@@ -66,11 +66,13 @@ document.addEventListener('DOMContentLoaded', function() {
     {% if summary %}
     <div class="card">
         <span class="text-muted">Current Balance</span>
-        <div class="text-primary-lg">₹ {{ "%.0f"|format(user.current_balance or 0) }}</div>
+        <div class="text-primary-lg" id="current-balance">₹ {{ "%.0f"|format(ledger_balance) }}</div>
     </div>
     <div class="card">
         <span class="text-muted">Monthly Savings</span>
-        <div class="text-primary-lg">₹ {{ "%.0f"|format(summary.monthly_savings) }}</div>
+        <div class="text-primary-lg" id="monthly-savings">
+            {% if summary.has_activity %}₹ {{ "%.0f"|format(summary.monthly_savings) }}{% else %}<span class="text-muted" style="font-size: 1rem;">No activity this month</span>{% endif %}
+        </div>
     </div>
     {% endif %}
     <div class="card">
@@ -194,7 +196,7 @@ document.addEventListener('DOMContentLoaded', function() {
             {% endfor %}
         </div>
         {% endif %}
-        {% if finance_score %}
+        {% if transaction_count > 0 and finance_score %}
         <div class="card">
             <div class="action-row">
                 <h3 class="mb-0">Finance Health Score</h3>
@@ -250,7 +252,7 @@ document.addEventListener('DOMContentLoaded', function() {
         {% if is_trained and insights %}
         <div class="card">
             <h3>Quick Insights</h3>
-            {% if insights.get('savings_suggestion') %}
+            {% if summary.has_activity and insights.get('savings_suggestion') %}
             <p><strong>Savings Rate:</strong> {{ "%.1f"|format(insights['savings_suggestion']['current_savings_rate'] * 100) }}%</p>
             <p><strong>Suggested Monthly Savings:</strong> Rs {{ "%.2f"|format(insights['savings_suggestion']['suggested_monthly_savings']) }}</p>
             {% endif %}
@@ -273,6 +275,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>Amount</th>
                         <th>Category</th>
                         <th>Merchant</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody id="recent-transactions-body">
@@ -280,9 +283,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     <tr>
                         <td>{{ t.timestamp.strftime('%Y-%m-%d %H:%M') }}</td>
                         <td>{{ t.description }}</td>
-                        <td>Rs {{ "%.2f"|format(abs(t.amount)) }}</td>
+                        <td>Rs {{ "%.2f"|format(abs(t.amount)) }}{% if t.amount >= 0 %} (Income){% endif %}</td>
                         <td>{{ t.category or '—' }}</td>
                         <td>{{ t.merchant or '—' }}</td>
+                        <td>
+                            <a href="/edit_transaction/{{ user_id }}/{{ t.id }}">Edit</a>
+                            <form method="post" action="/delete_transaction/{{ user_id }}/{{ t.id }}" style="display:inline;">
+                                <button type="submit" class="btn btn-secondary">Delete</button>
+                            </form>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -518,11 +527,16 @@ window.__EMAILJS_CONFIG__ = {
                                     if (MiniApp.showToast) MiniApp.showToast('Bank connected successfully!', 'success');
                                     // Sync transactions
                                     fetch('/api/plaid/sync', { method: 'POST' }).then(function(r){return r.json();}).then(function(syncData) {
-                                        if (syncData.ok && syncData.inserted > 0) {
-                                            MiniApp.showToast(syncData.inserted + ' transactions imported.', 'success');
+                                        if (!syncData.ok) {
+                                            if (MiniApp.showToast) MiniApp.showToast(syncData.error || 'Transaction sync failed.', 'error');
+                                            loadAccounts();
+                                            return;
                                         }
-                                    }).catch(function(){});
-                                    loadAccounts();
+                                        window.location.reload();
+                                    }).catch(function() {
+                                        if (MiniApp.showToast) MiniApp.showToast('Bank connected, but transaction sync did not complete.', 'error');
+                                        loadAccounts();
+                                    });
                                 } else {
                                     setStatus(exData.error || 'Failed to exchange token.', 'error');
                                 }

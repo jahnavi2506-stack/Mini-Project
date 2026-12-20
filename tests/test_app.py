@@ -3,6 +3,28 @@ from app.models import User
 from app.utils.security import hash_password
 
 
+def test_html_register_starts_with_no_transactions(client, app):
+    res = client.post(
+        "/register",
+        data={
+            "user_id": "newstudent",
+            "email": "newstudent@example.com",
+            "password": "Password123!",
+            "monthly_income": "40000",
+        },
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b"No transactions yet" in res.data
+    assert b"No activity this month" in res.data
+    with app.app_context():
+        from app.models import Transaction
+
+        user = User.query.filter_by(username="newstudent").one()
+        assert Transaction.query.filter_by(user_id=user.id).count() == 0
+        assert User.query.filter_by(username="user123").first() is None
+
+
 def test_load_sample_data_requires_login(client, app):
     res = client.get("/load_sample_data")
     assert res.status_code == 302

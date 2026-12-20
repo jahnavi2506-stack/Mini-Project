@@ -14,15 +14,46 @@ class ForecastService:
             return None
         return joblib.load(path)
 
+    @staticmethod
+    def _personal_expense_months(transactions) -> list:
+        buckets = {}
+        for item in transactions or []:
+            amount = float(getattr(item, "amount", 0) or 0)
+            if amount >= 0:
+                continue
+            stamp = getattr(item, "timestamp", None)
+            if stamp is None:
+                continue
+            key = (stamp.year, stamp.month)
+            buckets[key] = buckets.get(key, 0.0) + abs(amount)
+        return [buckets[key] for key in sorted(buckets)]
+
+    @staticmethod
+    def _latest_month_income(transactions) -> float:
+        latest = None
+        total = 0.0
+        for item in transactions or []:
+            stamp = getattr(item, "timestamp", None)
+            if stamp is None:
+                continue
+            key = (stamp.year, stamp.month)
+            amount = float(getattr(item, "amount", 0) or 0)
+            if latest is None or key > latest:
+                latest = key
+                total = amount if amount > 0 else 0.0
+            elif key == latest and amount > 0:
+                total += amount
+        return total
+
     @classmethod
     def spending_forecast(cls, transactions) -> Dict:
-        bundle = cls._load_bundle("spending_forecast_model")
-        if not bundle:
-            return {"available": False, "reason": "Forecast model not trained yet."}
-
-        monthly = bundle.get("monthly_totals") or []
+        monthly = cls._personal_expense_months(transactions)
         if len(monthly) < 2:
-            return {"available": False, "reason": "Insufficient historical data."}
+            return {"available": False, "reason": "Not enough personal transaction history."}
+
+        bundle = cls._load_bundle("spending_forecast_model")
+        if not bundle or "model" not in bundle:
+            return {"available": False, "reason": "Forecast model not trained yet."}
 
         model = bundle["model"]
         X = np.array([[len(monthly), monthly[-1], np.mean(monthly)]])
@@ -40,9 +71,9 @@ class ForecastService:
         if not spending.get("available"):
             return spending
 
-        income = float(monthly_income or 0.0)
+        income = cls._latest_month_income(transactions)
         projected_expenses = spending["next_month_spending"]
-        projected_savings = max(0.0, income - projected_expenses)
+        projected_savings = income - projected_expenses
         return {
             "available": True,
             "projected_income": round(income, 2),

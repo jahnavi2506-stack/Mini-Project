@@ -207,7 +207,91 @@
 
     if (!els.monthly || !els.pie || !els.trend || !els.weekly) return;
 
-    const charts = { monthly: null, pie: null, trend: null, weekly: null };
+    function hasNumbers(values) {
+      return (values || []).some(function (value) { return Number(value) > 0; });
+    }
+
+    function setEmpty(canvas, message) {
+      if (canvas._chart) {
+        canvas._chart.destroy();
+        canvas._chart = null;
+      }
+      canvas.style.display = 'none';
+      var note = canvas.parentNode.querySelector('.chart-empty');
+      if (!note) {
+        note = document.createElement('p');
+        note.className = 'chart-empty text-muted';
+        canvas.parentNode.appendChild(note);
+      }
+      note.textContent = message;
+      note.style.display = '';
+    }
+
+    function showChart(canvas, factory) {
+      canvas.style.display = '';
+      var note = canvas.parentNode.querySelector('.chart-empty');
+      if (note) note.style.display = 'none';
+      if (!canvas._chart) canvas._chart = factory();
+      return canvas._chart;
+    }
+
+    function renderCharts(c) {
+      if (hasNumbers(c.monthly_spending.data)) {
+        var monthly = showChart(els.monthly, function () {
+          return createMonthlyBar(els.monthly.getContext('2d'), c.monthly_spending);
+        });
+        updateChart(monthly, c.monthly_spending.labels, c.monthly_spending.data);
+      } else {
+        setEmpty(els.monthly, 'No spending in this period.');
+      }
+
+      if (hasNumbers(c.expense_distribution.data)) {
+        var pie = showChart(els.pie, function () {
+          return createCategoryPie(els.pie.getContext('2d'), c.expense_distribution);
+        });
+        pie.data.labels = c.expense_distribution.labels;
+        pie.data.datasets[0].data = c.expense_distribution.data;
+        pie.update();
+      } else {
+        setEmpty(els.pie, 'No expenses to chart yet.');
+      }
+
+      var trendValues = (c.income_vs_expense.income || []).concat(c.income_vs_expense.expense || []);
+      if (hasNumbers(trendValues)) {
+        var trend = showChart(els.trend, function () {
+          return createIncomeVsExpense(els.trend.getContext('2d'), c.income_vs_expense);
+        });
+        updateLineChart(trend, c.income_vs_expense.labels, c.income_vs_expense.income, c.income_vs_expense.expense);
+      } else {
+        setEmpty(els.trend, 'No income or expenses in this period.');
+      }
+
+      if (hasNumbers(c.weekly_spending.data)) {
+        var weekly = showChart(els.weekly, function () {
+          return createWeeklyBar(els.weekly.getContext('2d'), c.weekly_spending);
+        });
+        updateChart(weekly, c.weekly_spending.labels, c.weekly_spending.data);
+      } else {
+        setEmpty(els.weekly, 'No spending in this week.');
+      }
+    }
+
+    function updateSummary(snap) {
+      const countEl = $('transaction-count');
+      if (countEl && snap.transaction_count != null) countEl.textContent = String(snap.transaction_count);
+      const balanceEl = $('current-balance');
+      if (balanceEl && snap.current_balance != null) {
+        balanceEl.textContent = '₹ ' + Math.round(Number(snap.current_balance));
+      }
+      const savingsEl = $('monthly-savings');
+      if (savingsEl && snap.summary) {
+        if (!snap.summary.has_activity) {
+          savingsEl.textContent = 'No activity this month';
+        } else {
+          savingsEl.textContent = '₹ ' + Math.round(Number(snap.summary.monthly_savings));
+        }
+      }
+    }
 
     async function loadAndRender() {
       let data;
@@ -216,20 +300,7 @@
       } else {
         data = await fetchJSON('/api/financial_insights/' + encodeURIComponent(userId));
       }
-      const c = data.charts;
-      if (!charts.monthly) {
-        charts.monthly = createMonthlyBar(els.monthly.getContext('2d'), c.monthly_spending);
-        charts.pie = createCategoryPie(els.pie.getContext('2d'), c.expense_distribution);
-        charts.trend = createIncomeVsExpense(els.trend.getContext('2d'), c.income_vs_expense);
-        charts.weekly = createWeeklyBar(els.weekly.getContext('2d'), c.weekly_spending);
-      } else {
-        updateChart(charts.monthly, c.monthly_spending.labels, c.monthly_spending.data);
-        charts.pie.data.labels = c.expense_distribution.labels;
-        charts.pie.data.datasets[0].data = c.expense_distribution.data;
-        charts.pie.update();
-        updateLineChart(charts.trend, c.income_vs_expense.labels, c.income_vs_expense.income, c.income_vs_expense.expense);
-        updateChart(charts.weekly, c.weekly_spending.labels, c.weekly_spending.data);
-      }
+      renderCharts(data.charts);
     }
 
     async function refreshSnapshot() {
@@ -241,16 +312,9 @@
         url += '?' + params.toString();
       }
       const snap = await fetchJSON(url);
-      const c = snap.charts;
-      updateChart(charts.monthly, c.monthly_spending.labels, c.monthly_spending.data);
-      charts.pie.data.labels = c.expense_distribution.labels;
-      charts.pie.data.datasets[0].data = c.expense_distribution.data;
-      charts.pie.update();
-      updateLineChart(charts.trend, c.income_vs_expense.labels, c.income_vs_expense.income, c.income_vs_expense.expense);
-      updateChart(charts.weekly, c.weekly_spending.labels, c.weekly_spending.data);
+      renderCharts(snap.charts);
       setRecentTransactionsTable(snap.recent_transactions || []);
-      const countEl = $('transaction-count');
-      if (countEl) countEl.textContent = String(snap.transaction_count ?? '');
+      updateSummary(snap);
     }
 
     // Quick Add Transaction modal (AJAX)
@@ -305,7 +369,8 @@
           cancelText: 'Cancel',
           onConfirm: async function () {
             const form = $('quick-add-form');
-            if (!form) return;
+            if (!form || form.dataset.busy === '1') return;
+            form.dataset.busy = '1';
             const fd = new FormData(form);
             try {
               const res = await fetch('/api/transactions/' + encodeURIComponent(userId), {
@@ -318,6 +383,8 @@
               await refreshSnapshot();
             } catch (e) {
               if (window.MiniApp && MiniApp.showToast) MiniApp.showToast(String(e.message || e), 'error');
+            } finally {
+              form.dataset.busy = '0';
             }
           }
         });
