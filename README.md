@@ -29,7 +29,7 @@ This README describes the current source in `Mini-Project`. Production Plaid lin
 ### Optional or not verified in production
 
 - Plaid Sandbox linking was exercised locally against the Sandbox API. A successful Render Link session is not confirmed by this repository alone.
-- Gemini replies depend on `GEMINI_API_KEY` and the Google API. Local tests cover the missing-key path and a mocked assistant response.
+- Gemini replies depend on `GEMINI_API_KEY` and the Google API. Local live Gemini API calls with `gemini-3.5-flash-lite` succeeded. Automated tests cover the missing-key path, mocked assistant responses, and retry behavior. A successful production Render Gemini reply is not verified here.
 - EmailJS can report that a request was accepted or rejected. Inbox delivery is not verified by the automated tests.
 - SMTP settings exist in configuration. The registration flow can attempt a confirmation email when SMTP is configured. That delivery path is optional.
 
@@ -260,7 +260,7 @@ The dashboard formats bank balances with a rupee symbol, while Sandbox accounts 
 3. Restart the app.
 4. On the dashboard, use **IntelliBank AI**.
 
-The backend calls model `gemini-3.6-flash` through the `google-genai` SDK. Each request has a 25-second HTTP timeout. The prompt includes only the current user's structured context and tells the model to say when the required data is unavailable.
+The backend calls model `gemini-3.5-flash-lite` through the `google-genai` SDK. Each request has a 25-second HTTP timeout. If Gemini returns a transient 500, 502, 503, or 504 error, the service waits 1 second and retries once. The prompt includes only the current user's structured context and tells the model to say when the required data is unavailable.
 
 `POST /api/ai/assistant` returns JSON:
 
@@ -274,7 +274,9 @@ or
 {"ok": false, "error": "..."}
 ```
 
-If the key is missing, the API returns an error that names `GEMINI_API_KEY`. A deployed Gemini failure should be diagnosed from the Render log line for `POST /api/ai/assistant`. This README does not claim that the deployed assistant has been rechecked after the latest service change.
+If the key is missing, the API returns an error that names `GEMINI_API_KEY`. If Gemini still fails after the retry, the API returns `The AI assistant is temporarily unavailable. Please try again.`
+
+Local live Gemini API tests with the configured key succeeded for `gemini-3.5-flash-lite`. Those local results are separate from production. This README does not claim that the deployed Render assistant has succeeded. A deployed Gemini failure should be diagnosed from the Render log line for `POST /api/ai/assistant`.
 
 ## EmailJS
 
@@ -351,7 +353,7 @@ python -m pytest -q
 
 The latest full run of this suite reported:
 
-- 83 passed
+- 86 passed
 - 0 failed
 - 1 skipped
 
@@ -369,7 +371,7 @@ If the Git repository root is `IntelliBank`, set the Render root directory to `M
 | --- | --- |
 | Runtime | Python |
 | Build command | `pip install -r requirements.txt` |
-| Start command | `gunicorn --bind 0.0.0.0:$PORT wsgi:app` |
+| Start command | `gunicorn --bind 0.0.0.0:$PORT --workers 1 --timeout 60 wsgi:app` |
 | Health check | `/health` |
 
 Set these environment variables on the Render service:
