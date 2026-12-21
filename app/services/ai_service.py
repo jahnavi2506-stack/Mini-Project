@@ -9,7 +9,9 @@ logger = logging.getLogger(__name__)
 
 # Verified against this project's Gemini API model list. list_models() is not
 # called on each question, because that extra request delays the assistant.
-MODEL_NAME = "gemini-3.6-flash"
+# gemini-3.5-flash-lite is a stable Flash-Lite model used after live checks
+# showed gemini-3.6-flash returning UNAVAILABLE under high demand.
+MODEL_NAME = "gemini-3.5-flash-lite"
 # google-genai HttpOptions.timeout is in milliseconds.
 REQUEST_TIMEOUT_MS = 25_000
 # One retry keeps the worst case near 25s + 1s + 25s, below Gunicorn's 60s timeout.

@@ -125,7 +125,7 @@ def test_ai_service_uses_fixed_model_and_timeout(app):
             )
 
     assert result == {"ok": True, "answer": "Food was the largest expense."}
-    assert captured["model"] == MODEL_NAME == "gemini-3.6-flash"
+    assert captured["model"] == MODEL_NAME == "gemini-3.5-flash-lite"
     assert captured["timeout"] == REQUEST_TIMEOUT_MS == 25000
     assert "Where did I spend the most?" in captured["contents"]
     assert "monthly_savings" in captured["contents"]
