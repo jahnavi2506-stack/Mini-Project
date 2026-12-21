@@ -145,8 +145,92 @@ def test_ai_service_hides_api_key_when_gemini_fails(app):
             result = AIService.answer_question("How much did I save?", {"balance": 10})
 
     assert result["ok"] is False
-    assert result["error"] == "AI service error: Gemini request failed."
+    assert result["error"] == "The AI assistant is temporarily unavailable. Please try again."
     assert "secret-gemini-key" not in result["error"]
+
+
+class _FakeGeminiError(Exception):
+    def __init__(self, code, message, status=None):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def test_ai_service_retries_once_after_transient_504(app):
+    from app.services.ai_service import AIService
+
+    calls = {"count": 0}
+
+    class FakeModels:
+        def generate_content(self, model, contents):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise _FakeGeminiError(504, "504 DEADLINE_EXCEEDED", "DEADLINE_EXCEEDED")
+            return type("Response", (), {"text": "Food was the largest expense."})()
+
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            self.models = FakeModels()
+
+    app.config["GEMINI_API_KEY"] = "test-gemini-key"
+    with app.app_context():
+        with patch("google.genai.Client", FakeClient), patch("app.services.ai_service.time.sleep") as slept:
+            result = AIService.answer_question("Where did I spend the most?", {"balance": 10})
+
+    assert result == {"ok": True, "answer": "Food was the largest expense."}
+    assert calls["count"] == 2
+    slept.assert_called_once_with(1)
+
+
+def test_ai_service_returns_friendly_error_after_repeated_504(app):
+    from app.services.ai_service import AIService
+
+    calls = {"count": 0}
+
+    class FakeModels:
+        def generate_content(self, model, contents):
+            calls["count"] += 1
+            raise _FakeGeminiError(504, "504 DEADLINE_EXCEEDED", "DEADLINE_EXCEEDED")
+
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            self.models = FakeModels()
+
+    app.config["GEMINI_API_KEY"] = "test-gemini-key"
+    with app.app_context():
+        with patch("google.genai.Client", FakeClient), patch("app.services.ai_service.time.sleep"):
+            result = AIService.answer_question("How much did I save?", {"balance": 10})
+
+    assert result == {
+        "ok": False,
+        "error": "The AI assistant is temporarily unavailable. Please try again.",
+    }
+    assert calls["count"] == 2
+
+
+def test_ai_service_does_not_retry_non_retryable_errors(app):
+    from app.services.ai_service import AIService
+
+    calls = {"count": 0}
+
+    class FakeModels:
+        def generate_content(self, model, contents):
+            calls["count"] += 1
+            raise _FakeGeminiError(429, "429 RESOURCE_EXHAUSTED", "RESOURCE_EXHAUSTED")
+
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            self.models = FakeModels()
+
+    app.config["GEMINI_API_KEY"] = "test-gemini-key"
+    with app.app_context():
+        with patch("google.genai.Client", FakeClient), patch("app.services.ai_service.time.sleep") as slept:
+            result = AIService.answer_question("How much did I save?", {"balance": 10})
+
+    assert result["ok"] is False
+    assert result["error"] == "The AI assistant is temporarily unavailable. Please try again."
+    assert calls["count"] == 1
+    slept.assert_not_called()
 
 
 def test_plaid_link_token_fails_without_credentials(auth_client):
