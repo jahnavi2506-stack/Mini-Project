@@ -1,63 +1,19 @@
 import json
 import logging
-from typing import Dict, Optional
+from typing import Dict
 
 from flask import current_app
 
 logger = logging.getLogger(__name__)
 
+# Verified against this project's Gemini API model list. list_models() is not
+# called on each question, because that extra request delays the assistant.
+MODEL_NAME = "gemini-3.6-flash"
+# google-genai HttpOptions.timeout is in milliseconds.
+REQUEST_TIMEOUT_MS = 25_000
+
 
 class AIService:
-    @staticmethod
-    def _select_model(genai):
-        preferred_names = [
-            "gemini-3.6-flash",
-            "gemini-3.5-flash",
-            "gemini-flash-latest",
-            "gemini-flash-lite-latest",
-            "gemini-3.1-flash-lite",
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-pro",
-            "gemini-1.5-flash",
-        ]
-
-        available = []
-        try:
-            for model in genai.list_models():
-                methods = getattr(model, "supported_generation_methods", []) or []
-                if "generateContent" not in methods:
-                    continue
-                name = getattr(model, "name", "") or ""
-                if name:
-                    available.append(name)
-        except Exception:
-            available = []
-
-        for preferred in preferred_names:
-            full_name = f"models/{preferred}"
-            if full_name in available or preferred in available:
-                return preferred
-
-        for name in available:
-            short_name = name.split("/", 1)[-1]
-            if (
-                "flash" in short_name
-                and "preview" not in short_name
-                and "image" not in short_name
-                and "tts" not in short_name
-            ):
-                return short_name
-
-        for name in available:
-            short_name = name.split("/", 1)[-1]
-            if "preview" not in short_name and "image" not in short_name and "tts" not in short_name:
-                return short_name
-
-        for name in available:
-            return name.split("/", 1)[-1]
-
-        return "gemini-flash-latest"
-
     @staticmethod
     def answer_question(question: str, context: Dict) -> Dict:
         api_key = current_app.config.get("GEMINI_API_KEY")
@@ -79,13 +35,22 @@ class AIService:
         )
 
         try:
-            import google.generativeai as genai
+            from google import genai
+            from google.genai import types
 
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel(AIService._select_model(genai))
-            response = model.generate_content(prompt)
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
+            )
+            response = client.models.generate_content(
+                model=MODEL_NAME,
+                contents=prompt,
+            )
             text = getattr(response, "text", None) or "I could not generate a response."
             return {"ok": True, "answer": text.strip()}
         except Exception as exc:
-            logger.exception("Gemini request failed")
-            return {"ok": False, "error": f"AI service error: {exc}"}
+            detail = str(exc)
+            if api_key:
+                detail = detail.replace(api_key, "[redacted]")
+            logger.error("Gemini request failed: %s", detail)
+            return {"ok": False, "error": "AI service error: Gemini request failed."}

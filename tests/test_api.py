@@ -99,6 +99,56 @@ def test_ai_assistant_requires_authentication(client):
     assert res.status_code == 401
 
 
+def test_ai_service_uses_fixed_model_and_timeout(app):
+    from app.services.ai_service import AIService, MODEL_NAME, REQUEST_TIMEOUT_MS
+
+    captured = {}
+
+    class FakeModels:
+        def generate_content(self, model, contents):
+            captured["model"] = model
+            captured["contents"] = contents
+            return type("Response", (), {"text": "  Food was the largest expense.  "})()
+
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            captured["timeout"] = http_options.timeout
+            captured["api_key_passed"] = bool(api_key)
+            self.models = FakeModels()
+
+    app.config["GEMINI_API_KEY"] = "test-gemini-key"
+    with app.app_context():
+        with patch("google.genai.Client", FakeClient):
+            result = AIService.answer_question(
+                "Where did I spend the most?",
+                {"monthly_savings": 1200},
+            )
+
+    assert result == {"ok": True, "answer": "Food was the largest expense."}
+    assert captured["model"] == MODEL_NAME == "gemini-3.6-flash"
+    assert captured["timeout"] == REQUEST_TIMEOUT_MS == 25000
+    assert "Where did I spend the most?" in captured["contents"]
+    assert "monthly_savings" in captured["contents"]
+    assert captured["api_key_passed"] is True
+
+
+def test_ai_service_hides_api_key_when_gemini_fails(app):
+    from app.services.ai_service import AIService
+
+    class FailingClient:
+        def __init__(self, api_key, http_options):
+            raise RuntimeError(f"request failed for key {api_key}")
+
+    app.config["GEMINI_API_KEY"] = "secret-gemini-key"
+    with app.app_context():
+        with patch("google.genai.Client", FailingClient):
+            result = AIService.answer_question("How much did I save?", {"balance": 10})
+
+    assert result["ok"] is False
+    assert result["error"] == "AI service error: Gemini request failed."
+    assert "secret-gemini-key" not in result["error"]
+
+
 def test_plaid_link_token_fails_without_credentials(auth_client):
     res = auth_client.post("/api/plaid/link-token")
     assert res.status_code == 502

@@ -513,46 +513,67 @@ window.__EMAILJS_CONFIG__ = {
                         setStatus('Plaid Link SDK failed to load. Check your internet connection.', 'error');
                         return;
                     }
-                    var handler = Plaid.create({
-                        token: data.link_token,
-                        onSuccess: function(public_token, metadata) {
-                            setStatus('Connecting bank account...', 'info');
-                            fetch('/api/plaid/exchange', {
-                                method: 'POST',
-                                headers: {'Content-Type': 'application/json'},
-                                body: JSON.stringify({ public_token: public_token })
-                            }).then(function(r){return r.json();}).then(function(exData) {
-                                if (exData.ok) {
-                                    clearStatus();
-                                    if (MiniApp.showToast) MiniApp.showToast('Bank connected successfully!', 'success');
-                                    // Sync transactions
-                                    fetch('/api/plaid/sync', { method: 'POST' }).then(function(r){return r.json();}).then(function(syncData) {
-                                        if (!syncData.ok) {
-                                            if (MiniApp.showToast) MiniApp.showToast(syncData.error || 'Transaction sync failed.', 'error');
+                    var handler;
+                    try {
+                        handler = Plaid.create({
+                            token: data.link_token,
+                            onSuccess: function(public_token, metadata) {
+                                console.log('[Plaid] onSuccess fired', {
+                                    public_token_received: Boolean(public_token)
+                                });
+                                setStatus('Connecting bank account...', 'info');
+                                fetch('/api/plaid/exchange', {
+                                    method: 'POST',
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify({ public_token: public_token })
+                                }).then(function(r){return r.json();}).then(function(exData) {
+                                    if (exData.ok) {
+                                        clearStatus();
+                                        if (MiniApp.showToast) MiniApp.showToast('Bank connected successfully!', 'success');
+                                        // Sync transactions
+                                        fetch('/api/plaid/sync', { method: 'POST' }).then(function(r){return r.json();}).then(function(syncData) {
+                                            if (!syncData.ok) {
+                                                if (MiniApp.showToast) MiniApp.showToast(syncData.error || 'Transaction sync failed.', 'error');
+                                                loadAccounts();
+                                                return;
+                                            }
+                                            window.location.reload();
+                                        }).catch(function() {
+                                            if (MiniApp.showToast) MiniApp.showToast('Bank connected, but transaction sync did not complete.', 'error');
                                             loadAccounts();
-                                            return;
-                                        }
-                                        window.location.reload();
-                                    }).catch(function() {
-                                        if (MiniApp.showToast) MiniApp.showToast('Bank connected, but transaction sync did not complete.', 'error');
-                                        loadAccounts();
+                                        });
+                                    } else {
+                                        setStatus(exData.error || 'Failed to exchange token.', 'error');
+                                    }
+                                }).catch(function(exchangeErr) {
+                                    console.error('[Plaid] exchange request failed', exchangeErr && exchangeErr.message ? exchangeErr.message : 'network error');
+                                    setStatus('Unable to finish connecting the bank. The exchange request failed. Please try again.', 'error');
+                                });
+                            },
+                            onExit: function(err) {
+                                if (err) {
+                                    console.error('[Plaid] onExit error', err);
+                                    console.error('[Plaid] onExit details', {
+                                        error_code: err.error_code || null,
+                                        error_type: err.error_type || null,
+                                        error_message: err.error_message || null,
+                                        display_message: err.display_message || null
                                     });
+                                    setStatus('Bank connection failed. Plaid Link closed with an error before the account was linked. Please try again.', 'error');
                                 } else {
-                                    setStatus(exData.error || 'Failed to exchange token.', 'error');
+                                    console.log('[Plaid] onExit: Link was cancelled');
+                                    setStatus('Bank connection was cancelled. No bank account was linked.', 'info');
+                                    setTimeout(clearStatus, 3000);
                                 }
-                            }).catch(function() {
-                                setStatus('Unable to connect to the banking service. Please try again.', 'error');
-                            });
-                        },
-                        onExit: function(err) {
-                            if (err) {
-                                setStatus('Bank connection encountered an error. Please try again.', 'warning');
-                            } else {
-                                setStatus('Bank connection was cancelled.', 'info');
-                                setTimeout(clearStatus, 3000);
                             }
-                        }
-                    });
+                        });
+                        console.log('[Plaid] Plaid.create() succeeded');
+                    } catch (createErr) {
+                        console.error('[Plaid] Plaid.create() failed', createErr && createErr.message ? createErr.message : 'unknown error');
+                        setStatus('Unable to start the bank connection. Please try again.', 'error');
+                        return;
+                    }
+                    console.log('[Plaid] calling handler.open()');
                     handler.open();
                 }).catch(function() {
                     connectBtn.disabled = false;
